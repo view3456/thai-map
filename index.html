@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Thailand Explorer - AI Guide</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    
+    <!-- Leaflet Routing Machine CSS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Markdown Parser -->
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+
+    <!-- Custom CSS -->
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+    <div id="app-container">
+        <!-- Sidebar -->
+        <div id="sidebar">
+            <div class="flex h-full w-full">
+                <!-- Navigation Rail -->
+                <div class="w-[70px] bg-white border-r border-gray-200 flex flex-col items-center py-4 gap-6 z-20 shadow-[2px_0_5px_rgba(0,0,0,0.03)] shrink-0" id="nav-rail">
+                    <button onclick="switchMainTab('explore')" class="nav-item active group flex flex-col items-center gap-1 w-full outline-none" id="nav-explore">
+                        <div class="w-9 h-9 rounded-full flex items-center justify-center text-gray-500 group-hover:bg-gray-100 group-hover:text-red-500 transition-all duration-200 bg-red-50 text-red-600">
+                            <i class="fas fa-compass text-lg"></i>
+                        </div>
+                        <span class="text-[10px] font-medium text-red-600 group-hover:text-gray-700">สำรวจ</span>
+                    </button>
+                    
+                    <button onclick="switchMainTab('saved')" class="nav-item group flex flex-col items-center gap-1 w-full outline-none" id="nav-saved">
+                        <div class="w-9 h-9 rounded-full flex items-center justify-center text-gray-500 group-hover:bg-gray-100 group-hover:text-blue-500 transition-all duration-200">
+                            <i class="fas fa-bookmark text-lg"></i>
+                        </div>
+                        <span class="text-[10px] font-medium text-gray-500 group-hover:text-gray-700">บันทึกไว้</span>
+                    </button>
+                </div>
+
+                <!-- Main Content Column -->
+                <div class="flex-1 flex flex-col min-w-0 h-full relative bg-white/50">
+                    
+                    <!-- 1. ส่วนหัว (ค้นหา & Filter) -->
+                    <div class="search-header">
+                        <!-- Header Title & Dark Mode Toggle -->
+                        <div class="flex justify-between items-center mb-4">
+                            <h1 class="text-xl font-bold text-gray-800 flex items-center gap-2 app-title">
+                                <i class="fas fa-map-location-dot text-red-500"></i> Thailand Explorer
+                            </h1>
+                            <button id="dark-mode-toggle" class="w-8 h-8 rounded-full bg-gray-100 hover:bg-gray-200 flex items-center justify-center transition-colors">
+                                <i class="fas fa-moon text-gray-600"></i>
+                            </button>
+                        </div>
+
+                        <div class="relative">
+                            <span class="absolute left-4 top-3.5 text-gray-400">
+                                <i class="fas fa-search"></i>
+                            </span>
+                            <input 
+                                type="text" 
+                                id="search-input" 
+                                placeholder="ค้นหาจังหวัด (เช่น ภูเก็ต, น่าน)..." 
+                                class="w-full py-3 pl-12 pr-20 text-gray-700 bg-gray-50 border border-gray-200 rounded-full focus:outline-none focus:ring-2 focus:ring-red-100 focus:border-red-200 transition shadow-sm"
+                                autocomplete="off"
+                            >
+                            <button id="voice-search-btn" class="absolute right-10 top-3.5 text-gray-400 hover:text-gray-600 transition-colors" title="ค้นหาด้วยเสียง">
+                                <i class="fas fa-microphone"></i>
+                            </button>
+                            <button onclick="clearSearch()" id="clear-btn" class="hidden absolute right-3 top-3.5 text-gray-400 hover:text-gray-600">
+                                <i class="fas fa-times"></i>
+                            </button>
+                        </div>
+
+                        <!-- Filter Chips -->
+                        <div class="filter-scroll mt-3">
+                            <button class="filter-chip active" onclick="filterRegion('all', this)">ทั้งหมด</button>
+                            <button class="filter-chip" onclick="filterRegion('north', this)">เหนือ</button>
+                            <button class="filter-chip" onclick="filterRegion('northeast', this)">อีสาน</button>
+                            <button class="filter-chip" onclick="filterRegion('central', this)">กลางฯ</button>
+                            <button class="filter-chip" onclick="filterRegion('south', this)">ใต้</button>
+                            <!-- Removed "Saved" button from here -->
+                        </div>
+                    </div>
+
+                    <!-- 2. พื้นที่แสดงเนื้อหา (List & Details) -->
+                    <div class="sidebar-content" id="sidebar-content">
+                        
+                        <!-- View A: รายชื่อจังหวัด (List View) -->
+                        <div id="list-view">
+                            <div id="province-list-container">
+                                <!-- รายการจังหวัดจะถูกใส่ที่นี่ด้วย JS -->
+                            </div>
+                            <!-- Empty State -->
+                            <div id="empty-state" class="text-center p-8 text-gray-400 hidden">
+                                <i class="fas fa-map-marked-alt text-4xl mb-3"></i>
+                                <p>ไม่พบจังหวัดที่ค้นหา</p>
+                            </div>
+                            <!-- Welcome/Intro -->
+                            <div id="welcome-state" class="p-6 text-center text-gray-500 mt-10">
+                                <img src="https://cdn-icons-png.flaticon.com/512/854/854878.png" alt="Map" class="w-24 h-24 mx-auto mb-4 opacity-50">
+                                <h3 class="text-lg font-semibold text-gray-700">ยินดีต้อนรับ!</h3>
+                                <p class="text-sm mt-2">ค้นหาชื่อจังหวัด หรือเลือกจากรายการด้านล่างเพื่อเริ่มสำรวจประเทศไทย</p>
+                            </div>
+                        </div>
+
+                        <!-- View B: รายละเอียดจังหวัด (Detail View) -->
+                        <div id="detail-view" class="detail-view">
+                            <div class="relative">
+                                <div class="hero-image" id="detail-hero">
+                                    <div class="hero-overlay"></div>
+                                    <!-- Title moved inside Hero -->
+                                    <div class="relative z-10 p-5 w-full">
+                                        <h1 class="text-3xl font-bold text-white drop-shadow-md" id="detail-name">ชื่อจังหวัด</h1>
+                                        <span class="inline-block bg-white/20 backdrop-blur-sm text-white text-xs px-2 py-1 rounded mt-1 border border-white/30" id="detail-region">ภาค...</span>
+                                    </div>
+                                </div>
+                                
+                                <button onclick="goBackToList()" class="back-btn" title="กลับไปหน้ารายการ">
+                                    <i class="fas fa-arrow-left"></i>
+                                </button>
+                                <button onclick="toggleFavorite()" id="favorite-btn" class="back-btn" style="left: auto; right: 16px;" title="บันทึกสถานที่นี้">
+                                    <i class="far fa-bookmark"></i>
+                                </button>
+                            </div>
+                            
+                            <div class="p-0"> <!-- Remove padding here, use inside sections -->
+                                
+                                <!-- Control Bar -->
+                                <div class="flex justify-end p-4 pb-0 gap-3">
+                                    <button onclick="shareProvince()" class="text-gray-400 hover:text-blue-500 transition flex items-center gap-1 text-sm" title="แชร์หน้านี้">
+                                        <i class="fas fa-share-nodes"></i> แชร์
+                                    </button>
+                                    <button onclick="randomProvince()" class="text-gray-400 hover:text-red-500 transition flex items-center gap-1 text-sm" title="สุ่มจังหวัดใหม่">
+                                        <i class="fas fa-random"></i> สุ่มจังหวัด
+                                    </button>
+                                </div>
+
+                                <!-- Weather Widget -->
+                                <div id="detail-weather" class="weather-card">
+                                    <div class="flex items-center gap-3">
+                                        <div id="weather-icon" class="text-3xl">⛅</div>
+                                        <div>
+                                            <div id="weather-temp" class="text-xl font-bold">--°C</div>
+                                            <div id="weather-desc" class="text-xs opacity-75">กำลังโหลด...</div>
+                                        </div>
+                                    </div>
+                                    <div class="text-right">
+                                        <div class="text-xs opacity-60">ความชื้น</div>
+                                        <div id="weather-humidity" class="font-semibold">--%</div>
+                                    </div>
+                                </div>
+
+                                <!-- Explore Nearby (Google Maps Style) -->
+                                <div class="px-4 mb-4">
+                                    <h3 class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">สำรวจรอบๆ</h3>
+                                    <div class="flex gap-2 overflow-x-auto pb-2 no-scrollbar">
+                                        <button onclick="searchNearby('restaurant')" class="explore-btn flex-shrink-0 px-4 py-2 bg-white border border-gray-200 rounded-full text-sm text-gray-700 hover:bg-orange-50 hover:text-orange-600 hover:border-orange-200 transition shadow-sm flex items-center gap-2">
+                                            <i class="fas fa-utensils text-orange-500"></i> ร้านอาหาร
+                                        </button>
+                                        <button onclick="searchNearby('hotel')" class="explore-btn flex-shrink-0 px-4 py-2 bg-white border border-gray-200 rounded-full text-sm text-gray-700 hover:bg-blue-50 hover:text-blue-600 hover:border-blue-200 transition shadow-sm flex items-center gap-2">
+                                            <i class="fas fa-bed text-blue-500"></i> ที่พัก
+                                        </button>
+                                        <button onclick="searchNearby('attraction')" class="explore-btn flex-shrink-0 px-4 py-2 bg-white border border-gray-200 rounded-full text-sm text-gray-700 hover:bg-green-50 hover:text-green-600 hover:border-green-200 transition shadow-sm flex items-center gap-2">
+                                            <i class="fas fa-camera text-green-500"></i> ที่เที่ยว
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Actions -->
+                                <div class="grid grid-cols-2 gap-3 mb-3 px-4">
+                                    <button onclick="map.flyTo([currentLat, currentLng], 12)" class="py-2.5 px-4 border border-gray-200 rounded-lg text-sm text-gray-700 hover:bg-gray-50 flex items-center justify-center gap-2 font-medium">
+                                        <i class="fas fa-crosshairs text-red-500"></i> ซูมแผนที่
+                                    </button>
+                                    <a id="google-map-link" href="#" target="_blank" class="py-2.5 px-4 bg-blue-600 text-white rounded-lg text-sm hover:bg-blue-700 flex items-center justify-center gap-2 font-medium shadow-sm transition">
+                                        <i class="fas fa-directions"></i> นำทาง
+                                    </a>
+                                </div>
+
+                                <!-- Vehicle Selector -->
+                                <div class="px-4 mb-3">
+                                    <div class="flex bg-gray-100 rounded-lg p-1 border border-gray-200" id="vehicle-selector">
+                                        <button onclick="setTravelMode('car')" id="btn-mode-car" class="flex-1 py-1.5 rounded-md text-sm font-medium transition-all bg-white text-gray-800 shadow-sm flex items-center justify-center gap-2">
+                                            <i class="fas fa-car"></i> รถยนต์
+                                        </button>
+                                        <button onclick="setTravelMode('bike')" id="btn-mode-bike" class="flex-1 py-1.5 rounded-md text-sm font-medium transition-all text-gray-500 hover:text-gray-700 flex items-center justify-center gap-2">
+                                            <i class="fas fa-motorcycle"></i> มอเตอร์ไซค์
+                                        </button>
+                                    </div>
+                                </div>
+
+                                <!-- Routing Button -->
+                                <div class="px-4 mb-4">
+                                    <button onclick="calculateRoute()" class="w-full py-2.5 bg-emerald-500 text-white rounded-lg text-sm hover:bg-emerald-600 flex items-center justify-center gap-2 font-medium shadow-sm transition">
+                                        <i class="fas fa-route"></i> คำนวณเส้นทางจากจุดของฉัน
+                                    </button>
+                                </div>
+
+                                <!-- Route Info (Hidden by default) -->
+                                <div id="route-info" class="hidden mx-4 mb-6 p-3 bg-blue-50 border border-blue-100 rounded-lg flex items-center justify-between">
+                                    <div class="flex items-center gap-3">
+                                        <div id="route-icon-container" class="w-10 h-10 rounded-full bg-blue-100 flex items-center justify-center text-blue-600">
+                                            <i class="fas fa-car"></i>
+                                        </div>
+                                        <div>
+                                            <div class="text-xs text-gray-500">ระยะทาง</div>
+                                            <div id="route-dist" class="font-bold text-gray-800">-- กม.</div>
+                                        </div>
+                                    </div>
+                                    <div class="text-right">
+                                        <div class="text-xs text-gray-500">เวลาเดินทาง</div>
+                                        <div id="route-time" class="font-bold text-gray-800">-- นาที</div>
+                                    </div>
+                                </div>
+
+                                <hr class="border-gray-100 mb-6 mx-4">
+
+                                <!-- AI Section -->
+                                <div class="px-2">
+                                    <div class="flex items-center justify-between mb-4 px-2">
+                                        <h2 class="text-lg font-bold text-gray-800 flex items-center gap-2">
+                                            <i class="fas fa-sparkles text-yellow-500"></i> ไกด์นำเที่ยว AI
+                                        </h2>
+                                        <button id="ask-ai-btn" onclick="triggerAskAI()" class="bg-gradient-to-r from-purple-600 to-pink-500 text-white text-sm px-4 py-1.5 rounded-full shadow hover:shadow-md transition transform hover:scale-105">
+                                            ถามข้อมูล
+                                        </button>
+                                    </div>
+
+                                    <div id="ai-content" class="ai-result hidden">
+                                        <!-- Content from Gemini -->
+                                    </div>
+                                    
+                                    <div id="ai-loading" class="hidden px-2">
+                                        <div class="space-y-3">
+                                            <div class="h-4 bg-gray-100 rounded shimmer w-3/4"></div>
+                                            <div class="h-4 bg-gray-100 rounded shimmer"></div>
+                                            <div class="h-4 bg-gray-100 rounded shimmer w-5/6"></div>
+                                        </div>
+                                        <p class="text-xs text-center text-gray-400 mt-2 animate-pulse">กำลังปรึกษาไกด์...</p>
+                                    </div>
+                                </div>
+                                
+                                <div class="h-10"></div> <!-- Bottom Spacer -->
+
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Map -->
+        <div id="map"></div>
+
+        <!-- Map Layer Toggle -->
+        <button id="layer-toggle-btn" class="absolute z-[1000] right-3 top-3 bg-white w-10 h-10 rounded-lg shadow-lg flex items-center justify-center text-gray-600 hover:bg-gray-100 transition-colors duration-200" title="เปลี่ยนโหมดแผนที่">
+            <i class="fas fa-layer-group"></i>
+        </button>
+
+        <!-- Share Location Button -->
+        <button id="share-location-btn" onclick="openShareModal()" class="absolute z-[1000] right-3 bottom-36 bg-white w-10 h-10 rounded-full shadow-lg flex items-center justify-center text-gray-600 hover:bg-gray-100 transition-colors duration-200" title="แชร์ตำแหน่งปัจจุบัน">
+            <i class="fas fa-share-nodes"></i>
+        </button>
+
+        <!-- Locate Me Button -->
+        <button id="locate-me-btn" class="absolute z-[1000] right-3 bottom-24 bg-white w-10 h-10 rounded-full shadow-lg flex items-center justify-center text-gray-600 hover:bg-gray-100 transition-colors duration-200" title="ค้นหาตำแหน่งของฉัน">
+            <i class="fas fa-location-crosshairs"></i>
+        </button>
+
+    </div>
+
+    <!-- Share Modal -->
+    <div id="share-modal" class="fixed inset-0 z-[2000] bg-black/50 hidden flex items-center justify-center backdrop-blur-sm transition-opacity">
+        <div class="bg-white rounded-xl p-6 w-80 shadow-2xl transform transition-all scale-100 mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-bold text-gray-800">แชร์ตำแหน่งของคุณ</h3>
+                <button onclick="closeShareModal()" class="text-gray-400 hover:text-gray-600 outline-none">
+                    <i class="fas fa-times"></i>
+                </button>
+            </div>
+            <p class="text-sm text-gray-500 mb-5">ส่งพิกัดปัจจุบันให้เพื่อนเดินทางมาหาได้ง่ายๆ</p>
+            
+            <div class="grid grid-cols-1 gap-3">
+                <button onclick="shareTo('line')" class="flex items-center justify-center gap-3 w-full py-2.5 bg-[#06C755] text-white rounded-lg hover:bg-[#05b34c] transition font-medium shadow-sm">
+                    <i class="fab fa-line text-xl"></i> แชร์ผ่าน Line
+                </button>
+                <button onclick="shareTo('facebook')" class="flex items-center justify-center gap-3 w-full py-2.5 bg-[#1877F2] text-white rounded-lg hover:bg-[#166fe5] transition font-medium shadow-sm">
+                    <i class="fab fa-facebook text-xl"></i> แชร์ผ่าน Facebook
+                </button>
+                <button onclick="shareTo('copy')" class="flex items-center justify-center gap-3 w-full py-2.5 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition font-medium">
+                    <i class="fas fa-link"></i> คัดลอกลิงก์
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Leaflet JS -->
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <!-- Leaflet Routing Machine JS -->
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+    <!-- Custom JS -->
+    <script src="script.js"></script>
+
+</body>
+</html>
